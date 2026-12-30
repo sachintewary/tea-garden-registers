@@ -1,0 +1,782 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ramchandra Tea Estate</title>
+<style>
+:root{--bg:#eef4ea;--card:#fff;--fg:#17291c;--mute:#5b6b5e;--line:#d3dfd0;--head:#1f4d32;--headfg:#f2f7ee;--acc:#2f7d46;--accfg:#fff;--warn:#a8481f}
+[data-theme=chai]{--bg:#f6efe6;--card:#fffdf9;--fg:#35231a;--mute:#76604f;--line:#e4d5c3;--head:#6b3f24;--headfg:#fbf1e4;--acc:#9a5a2a}
+[data-theme=night]{--bg:#0f1a13;--card:#17251b;--fg:#e3eee2;--mute:#96a999;--line:#2b3d30;--head:#0a120d;--headfg:#cfe8c9;--acc:#7cc47a;--accfg:#08140b;--warn:#f0966a;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.45 system-ui,sans-serif}
+header{background:var(--head);color:var(--headfg);padding:14px 16px}
+header div{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+h1{margin:0;font:700 22px Georgia,serif}
+nav{display:flex;gap:6px;overflow-x:auto;margin-top:12px}
+nav button{background:transparent;color:var(--headfg);border:1px solid #ffffff40;white-space:nowrap}
+nav button.on{background:var(--headfg);color:var(--head)}
+main{max-width:980px;margin:auto;padding:16px}
+section{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:14px}
+h2{margin:0 0 10px;font:700 18px Georgia,serif}
+form,.row{display:flex;flex-wrap:wrap;gap:10px;align-items:end}
+label{display:flex;flex-direction:column;font-size:13px;color:var(--mute);gap:3px}
+input,select,button{font:inherit;padding:8px 10px;border-radius:7px;border:1px solid var(--line);background:var(--card);color:var(--fg)}
+button{cursor:pointer;background:var(--acc);color:var(--accfg);border-color:var(--acc)}
+button.alt{background:transparent;color:var(--fg);border-color:var(--line)}
+.scroll{overflow-x:auto;margin-top:10px}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+th{font-size:12px;color:var(--mute)}
+td input{width:105px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:14px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px}
+.stat b{display:block;font-size:22px}
+.stat span,.mute{color:var(--mute);font-size:13px}
+.warn{color:var(--warn);font-weight:600}
+.login{max-width:380px;margin:24px auto;text-align:center}
+.login .logo{font-size:52px}
+.login form{flex-direction:column;align-items:stretch;text-align:left}
+.login input,.login button{padding:12px;font-size:17px}
+.who{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.who label{flex-direction:row;align-items:center;justify-content:center;border:1px solid var(--line);border-radius:8px;padding:10px;color:var(--fg);font-size:16px}
+.doc{background:#fff;color:#111;border:1px solid var(--line);border-radius:6px;padding:18px;margin-bottom:14px;overflow-wrap:anywhere}
+.doc.thermal{max-width:300px;margin-inline:auto;padding:10px;font-size:12px}
+.dhead{text-align:center;border-bottom:3px solid var(--doc);padding-bottom:8px}.dhead h3{margin:0;color:var(--doc);font:700 24px Georgia,serif}
+.doc h4{text-align:center;margin:10px 0}.doc h5{margin:14px 0 4px;font-size:14px;color:var(--doc)}
+.doc th{background:var(--doc);color:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.total,.sign,.slip div{display:flex;justify-content:space-between;gap:10px}.total{font-weight:700;margin-top:4px}
+.slip{border-bottom:1px dashed #999;padding:4px 0}.sign{margin-top:48px}.foot{text-align:center;font-size:11px;margin-top:14px;color:#555}
+#printArea{display:none}
+@media print{header,main{display:none!important}#printArea{display:block}body{background:#fff;color:#000}.doc{border:0;padding:0;margin:0;max-width:none}.scroll{overflow:visible}th,td{white-space:normal;padding:4px;font-size:11px}tr{break-inside:avoid}}
+.slot{display:flex;flex-direction:column;gap:4px}td .slot input{width:125px}
+</style>
+</head>
+<body>
+<header><div><h1>🍃 Ramchandra Tea Estate</h1>
+<span><button id="lock" hidden>Log out</button> <select id="theme" aria-label="Theme"><option value="leaf">Tea leaf theme</option><option value="chai">Chai theme</option><option value="night">Night theme</option></select></span></div>
+<small id="sync"></small>
+<nav id="nav"></nav></header>
+<main id="app"></main>
+<div id="printArea"></div>
+<style id="pageSize"></style>
+
+<script>
+const KEY='teaGarden.v1';
+const blank=()=>({workers:[],work:[],advances:[],payouts:[],dispatch:[],receipts:[],meds:[],medLog:[],removed:[],set:{base:20,basePay:200,extra:8,low:10,theme:'leaf',garden:'Ramchandra Tea Estate',gardenInfo:'Barikoffice, Dwarbond, Cachar, Assam 788113'}});
+let db=blank(), storageOK=true;
+try{const s=localStorage.getItem(KEY); if(s) db=Object.assign(blank(),JSON.parse(s));}catch(e){storageOK=false}
+/* Two copies are kept (localStorage and IndexedDB); the newest one is loaded. */
+const openIDB=()=>new Promise((ok,no)=>{const q=indexedDB.open(KEY,1);q.onupgradeneeded=()=>q.result.createObjectStore('s');q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error)});
+async function idbPut(v){try{(await openIDB()).transaction('s','readwrite').objectStore('s').put(v,'db')}catch(e){}}
+async function idbGet(){try{const d=await openIDB();return await new Promise(ok=>{const q=d.transaction('s').objectStore('s').get('db');q.onsuccess=()=>ok(q.result);q.onerror=()=>ok()})}catch(e){}}
+function save(){persist();queueSync()}
+function persist(){
+  db.rev=Date.now();const text=JSON.stringify(db);idbPut(text);
+  try{localStorage.setItem(KEY,text);storageOK=true}catch(e){storageOK=false;alert('Could not save in this browser. Download a backup from Settings.')}
+}
+function numberBills(){db.payouts.forEach(p=>{if(!p.no){db.billNo=(db.billNo||0)+1;p.no=db.billNo}})}
+
+/* ---------- helpers ---------- */
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const r2=n=>Math.round(n*100)/100;
+const money=n=>'₹'+r2(n).toLocaleString('en-IN');
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const addDays=(s,n)=>{const d=new Date(s+'T00:00');d.setDate(d.getDate()+n);return iso(d)};
+const today=()=>iso(new Date());
+const monday=()=>{const d=new Date();return addDays(iso(d),-((d.getDay()+6)%7))};
+const sum=(a,f)=>r2(a.reduce((t,x)=>t+(+f(x)||0),0));
+const worker=id=>db.workers.find(w=>w.id===id)||{name:'(removed)',type:'Plucker'};
+const between=(a,from,to)=>a.filter(x=>x.date>=from&&x.date<=to);
+
+/* Pay rule: below 20 kg = ₹10/kg; 20 kg = ₹200; each kg above 20 = ₹8 */
+function pluckPay(kg){const s=db.set; if(kg<=0)return 0;
+  return r2(kg<s.base ? kg*(s.basePay/s.base) : s.basePay+(kg-s.base)*s.extra);}
+const advBalance=id=>r2(sum(db.advances.filter(a=>a.wid===id),a=>a.amount)-sum(db.payouts.filter(p=>p.wid===id),p=>p.advance));
+
+const table=(heads,rows,empty)=>rows.length
+ ?`<div class="scroll"><table><tr>${heads.map(h=>`<th>${h}</th>`).join('')}</tr>${rows.map(r=>`<tr>${r.map(c=>`<td>${c}</td>`).join('')}</tr>`).join('')}</table></div>`
+ :`<p class="mute">${empty||'No records yet.'}</p>`;
+const stats=a=>`<div class="stats">${a.map(([l,v])=>`<div class="stat"><span>${l}</span><b>${v}</b></div>`).join('')}</div>`;
+const delBtn=(list,id)=>`<button class="alt" data-del="${list}:${id}">Delete</button>`;
+const workerOptions=()=>db.workers.filter(w=>w.active!==false).map(w=>`<option value="${w.id}">${esc(w.name)} (${esc(w.type)})</option>`).join('');
+const field=(label,name,type='text',extra='')=>`<label>${label}<input name="${name}" type="${type}" ${type==='number'?'step="0.01" min="0"':''} ${extra}></label>`;
+const dateField=()=>field('Date','date','date',`value="${today()}" required`);
+
+/* ---------- pages ---------- */
+let role=null;
+let page='Dashboard', entryDate=today(), weekStart=monday(), repDate=today();
+const pages={};
+
+pages.Dashboard=()=>{
+  const t=today(), low=db.meds.filter(m=>m.qty<=db.set.low);
+  return stats([
+    ['Workers',db.workers.filter(w=>w.active!==false).length],
+    ['Leaf plucked today',sum(db.work.filter(w=>w.date===t),w=>w.kg)+' kg'],
+    ['Sent to factory today',sum(db.dispatch.filter(d=>d.date===t),d=>d.kg)+' kg'],
+    ['Unpaid wages',money(sum(db.work.filter(w=>!w.paid),w=>w.pay))],
+    ['Advance outstanding',money(sum(db.workers,w=>advBalance(w.id)))],
+    ['Received from factory',money(sum(db.receipts,x=>x.amount))],
+    ['Total gone to labour',money(sum(db.payouts,p=>p.net)+sum(db.advances,a=>a.amount))]
+  ])+`<section><h2>Low medicine stock</h2>${low.length?low.map(m=>`<p class="warn">${esc(m.name)}: ${m.qty} ${esc(m.unit)} left</p>`).join(''):'<p class="mute">Nothing is running low.</p>'}</section>`;
+};
+
+pages.Labour=()=>`<section><h2>Fill labour details</h2><form id="fWorker">
+ ${field('Name','name','text','required')}
+ ${field('phone','tel')}
+ ${field('Village / address','address')}
+ <label>Work type<select name="type"><option>Plucker</option><option>Medicine worker</option><option>Cleaning</option><option>Pruning</option><option>Other</option></select></label>
+ ${field('Daily wage ₹ (not for pluckers)','wage','number')}
+ <button>Add labour</button></form></section>
+ <section><h2>Labour list</h2>${table(['Name','Work','Daily wage','Phone','Address','Advance due',''],
+ db.workers.map(w=>[esc(w.name)+(w.active===false?' <span class="mute">(left)</span>':''),esc(w.type),w.type==='Plucker'?'By kg':money(w.wage),esc(w.phone),esc(w.address),money(advBalance(w.id)),
+ `<button class="alt" data-toggle="${w.id}">${w.active===false?'Rejoined':'Mark left'}</button>`]),'Add your first labour above.')}</section>`;
+
+const nowTime=()=>new Date().toTimeString().slice(0,5);
+const isTime=t=>/^([01]\d|2[0-3]):[0-5]\d$/.test(t);
+/* text such as "07:30 (12 kg) + 15:10 (13 kg)" */
+const timesText=e=>(e.s||[]).filter(x=>x&&(x.t||x.kg)).map(x=>(x.t||'no time')+(x.kg?' ('+x.kg+' kg)':'')).join(' + ')||'-';
+
+pages.Attendance=()=>{
+  const list=db.workers.filter(w=>w.active!==false);
+  const boss=role==='owner';
+  return `<section><h2>Daily attendance and leaf weight</h2>
+  <label>Date<input type="date" id="entryDate" value="${entryDate}"></label>
+  <p class="mute">Enter one or two times. Pluckers' two weights are added first, then pay is worked out on the day's total.</p>
+  ${table(['Name','Work','1st time','2nd time','Day total',...(boss?['Pay']:[])],list.map(w=>{
+    const e=db.work.find(x=>x.wid===w.id&&x.date===entryDate), dis=e&&e.paid?'disabled':'', plucker=w.type==='Plucker';
+    const saved=e?(e.s||[{t:'',kg:e.kg}]):[];
+    const slot=n=>{const x=saved[n]||{};return `<span class="slot"><input type="time" data-w="${w.id}" data-t="${n}" value="${esc(x.t)}" aria-label="Time ${n+1}" ${dis}>`+
+      (plucker?`<input type="number" min="0" step="0.1" data-w="${w.id}" data-kg="${n}" value="${esc(x.kg||'')}" placeholder="kg" aria-label="Kg at time ${n+1}" ${dis}>`:'')+'</span>'};
+    const total=plucker?`<b id="tot-${w.id}">${e?e.kg:0} kg</b>`
+      :`<select data-w="${w.id}" data-att ${dis}>${[['','Absent'],['1','Present'],['0.5','Half day']].map(([v,l])=>`<option value="${v}" ${e&&String(e.days)===v?'selected':''}>${l}</option>`).join('')}</select>`;
+    const paid=e&&e.paid?' ✔ paid':'';
+    return [esc(w.name),esc(w.type),slot(0),slot(1),total+(boss?'':paid),...(boss?[`<span id="pay-${w.id}">${money(e?e.pay:0)}</span>${paid}`]:[])];
+  }),boss?'Add labour first on the Labour page.':'Ask the owner to add labour first.')}
+  ${list.length?'<p><button id="saveDay">Save this day</button> <span id="msg" class="mute"></span></p>':''}</section>${role==='manager'?`<section><h2>Send to owner</h2>
+  <p class="mute">Save the day first, then download the file and send it to the owner on WhatsApp.</p>
+  <div class="row"><button id="sendEntries">Download entries file</button><label>Load new labour list from Sachin<input type="file" id="setup" accept=".json"></label></div></section>`:''}`;
+};
+
+pages['Weekly Payout']=()=>{
+  const end=addDays(weekStart,6), days=[...Array(7)].map((_,i)=>addDays(weekStart,i));
+  const rows=db.workers.map(w=>{
+    const mine=between(db.work.filter(x=>x.wid===w.id&&!x.paid),weekStart,end);
+    if(!mine.length)return null;
+    const gross=sum(mine,x=>x.pay), adv=Math.max(0,Math.min(advBalance(w.id),gross));
+    return [esc(w.name),
+      ...days.map(d=>{const e=mine.find(x=>x.date===d);return e?(w.type==='Plucker'?e.kg:e.days===1?'P':'½'):'–'}),
+      money(gross),
+      `<input type="number" min="0" step="1" id="adv-${w.id}" value="${adv}">`,
+      `<button data-pay="${w.id}">Pay</button>`];
+  }).filter(Boolean);
+  const paid=db.payouts.slice().reverse();
+  return `<section><h2>Payout after 7 days</h2>
+  <label>Week starts on<input type="date" id="weekStart" value="${weekStart}"></label>
+  <p class="mute">${weekStart} to ${end}. Net pay = week's wage minus the advance you enter.</p>
+  ${end>today()?'<p class="warn">This week has not finished yet.</p>':''}
+  ${table(['Name',...days.map(d=>d.slice(8)+'/'+d.slice(5,7)),'Wage','Cut advance ₹',''],rows,'No unpaid work in this week.')}</section>
+  <section><h2>Payment history</h2>${table(['Paid on','Name','Week','Wage','Advance cut','Cash paid',''],
+  paid.map(p=>[p.date,esc(worker(p.wid).name),p.from+' to '+p.to,money(p.gross),money(p.advance),'<b>'+money(p.net)+'</b>',`<button class="alt" data-undo="${p.id}">Undo</button>`]))}</section>`;
+};
+
+pages.Advance=()=>`<section><h2>Give advance payment</h2><form id="fAdvance">
+ <label>Labour<select name="wid" required>${workerOptions()}</select></label>
+ ${dateField()}${field('Amount ₹','amount','number','required')}${field('Reason','note')}
+ <button>Save advance</button></form></section>
+ <section><h2>Advance balance</h2>${table(['Name','Taken','Recovered','Still due'],
+ db.workers.filter(w=>db.advances.some(a=>a.wid===w.id)).map(w=>{const t=sum(db.advances.filter(a=>a.wid===w.id),a=>a.amount);return [esc(w.name),money(t),money(t-advBalance(w.id)),money(advBalance(w.id))]}))}</section>
+ <section><h2>Advance history</h2>${table(['Date','Name','Amount','Reason',''],db.advances.slice().reverse().map(a=>[a.date,esc(worker(a.wid).name),money(a.amount),esc(a.note),delBtn('advances',a.id)]))}</section>`;
+
+pages.Factory=()=>{
+  const bill=sum(db.dispatch,d=>d.amount), got=sum(db.receipts,x=>x.amount);
+  return stats([['Total sent',sum(db.dispatch,d=>d.kg)+' kg'],['Factory bill value',money(bill)],['Payment received',money(got)],['Factory still owes',money(bill-got)]])+
+  `<section><h2>Tea gone to factory</h2><form id="fDispatch">
+  ${dateField()}${field('Factory name','factory','text','required')}${field('Kg sent','kg','number','required')}${field('Rate ₹ per kg','rate','number')}
+  <button>Save dispatch</button></form>
+  ${table(['Date','Factory','Kg','Rate','Value',''],db.dispatch.slice().reverse().map(d=>[d.date,esc(d.factory),d.kg,money(d.rate),money(d.amount),delBtn('dispatch',d.id)]))}</section>
+  <section><h2>Payment received from factory</h2><form id="fReceipt">
+  ${dateField()}${field('Amount ₹','amount','number','required')}${field('Note','note')}<button>Save payment</button></form>
+  ${table(['Date','Amount','Note',''],db.receipts.slice().reverse().map(x=>[x.date,money(x.amount),esc(x.note),delBtn('receipts',x.id)]))}</section>`;
+};
+
+function summary(from,to){
+  const w=between(db.work,from,to);
+  const s={kg:sum(w,x=>x.kg),present:w.length,wage:sum(w,x=>x.pay),
+    sent:sum(between(db.dispatch,from,to),x=>x.kg),got:sum(between(db.receipts,from,to),x=>x.amount),
+    adv:sum(between(db.advances,from,to),x=>x.amount),paid:sum(between(db.payouts,from,to),x=>x.net)};
+  s.out=r2(s.adv+s.paid); return s;
+}
+const repHead=['Kg plucked','Kg to factory','Attendance','Wages earned','Advance given','Wages paid','Total to labour','Received'];
+const repRow=s=>[s.kg,s.sent,s.present,money(s.wage),money(s.adv),money(s.paid),money(s.out),money(s.got)];
+
+pages.Reports=()=>{
+  const from=addDays(repDate,-6), d=summary(repDate,repDate), wk=summary(from,repDate), all=summary('0000','9999');
+  const days=[...Array(7)].map((_,i)=>addDays(from,i));
+  const cards=s=>stats([['Payment received',money(s.got)],['Total gone to labour',money(s.out)],['Balance (received − labour)',money(s.got-s.out)],['Tea to factory',s.sent+' kg']]);
+  return `<section class="noprint"><div class="row"><label>Report date<input type="date" id="repDate" value="${repDate}"></label>
+  <button class="alt" id="csv">Download CSV</button></div></section><section>${toolbar('report',reportDoc())}</section>
+  <h2>Daily report: ${repDate}</h2>${cards(d)}<section>${table(repHead,[repRow(d)])}</section>
+  <h2>Weekly report: ${from} to ${repDate}</h2>${cards(wk)}<section>${table(['Date',...repHead],[...days.map(x=>[x,...repRow(summary(x,x))]),['<b>Total</b>',...repRow(wk)]])}</section>
+  <h2>All-time total</h2>${cards(all)}`;
+};
+
+let billType='wage', billPick='', billFrom=monday(), billTo=today();
+const opts=(list,cur)=>list.map(([v,l])=>`<option value="${v}" ${v===cur?'selected':''}>${l}</option>`).join('');
+const SIGN=['Receiver sign / thumb','Owner sign'];
+
+/* ---------- documents: one layout used for preview, print and PDF ---------- */
+const COLORS={leaf:'#1f4d32',chai:'#6b3f24',blue:'#17446b',black:'#222222'};
+const PAPERS={a4:{w:595,h:842,css:'A4',label:'A4'},a5:{w:420,h:595,css:'A5',label:'A5'},letter:{w:612,h:792,css:'letter',label:'Letter'},t80:{w:227,css:'80mm',label:'80 mm thermal roll'},t58:{w:164,css:'58mm',label:'58 mm thermal roll'}};
+let docs={};
+const paperKey=()=>PAPERS[db.set.paper]?db.set.paper:'a4';
+const garden=()=>db.set.garden||'Tea Garden';
+const slug=s=>String(s).trim().replace(/[^\p{L}\p{M}\p{N}]+/gu,'_').replace(/^_|_$/g,'');
+const fileName=(...p)=>[garden(),...p].map(slug).filter(Boolean).join('_');
+const billNo=(p,id)=>p+'-'+String(id).slice(-6).toUpperCase();
+const who=()=>role==='manager'?'Manager':'Owner';
+
+function docHTML(d){
+  const c=COLORS[db.set.pdfColor]||COLORS.leaf, thermal=!PAPERS[paperKey()].h;
+  return `<div class="doc ${thermal?'thermal':''}" style="--doc:${c}"><div class="dhead"><h3>${esc(garden())}</h3>${db.set.gardenInfo?`<div>${esc(db.set.gardenInfo)}</div>`:''}</div>
+  <h4>${esc(d.title)}</h4>${d.meta.map(([k,v])=>`<div><b>${esc(k)}:</b> ${esc(v)}</div>`).join('')}
+  ${d.sections.map(s=>`${s.heading?`<h5>${esc(s.heading)}</h5>`:''}${!s.rows.length?'<p>No records.</p>':thermal
+    ?s.rows.map(r=>`<div class="slip">${s.head.map((h,i)=>`<div><span>${esc(h)}</span><span>${esc(r[i])}</span></div>`).join('')}</div>`).join('')
+    :`<div class="scroll"><table><tr>${s.head.map(h=>`<th>${esc(h)}</th>`).join('')}</tr>${s.rows.map(r=>`<tr>${r.map(x=>`<td>${esc(x)}</td>`).join('')}</tr>`).join('')}</table></div>`}`).join('')}
+  ${(d.totals||[]).map(([k,v])=>`<div class="total"><span>${esc(k)}</span><span>${esc(v)}</span></div>`).join('')}
+  ${d.sign?`<div class="sign"><span>${esc(d.sign[0])}</span><span>${esc(d.sign[1])}</span></div>`:''}
+  <div class="foot">Prepared by ${esc(who())} on ${today()}</div></div>`;
+}
+
+/* Small built-in PDF writer, so downloads work without internet */
+function makePDF(d){
+  const P=PAPERS[paperKey()], thermal=!P.h;
+  const wide=!thermal&&d.sections.some(s=>s.head.length>7);
+  const W=wide?P.h:P.w, H=thermal?20000:(wide?P.w:P.h), M=thermal?8:32, base=thermal?(W<200?7:8):9;
+  const hex=COLORS[db.set.pdfColor]||COLORS.leaf, col=[1,3,5].map(i=>(parseInt(hex.substr(i,2),16)/255).toFixed(3)).join(' ');
+  const clean=s=>String(s??'').replace(/₹/g,'Rs.').replace(/[–−]/g,'-').replace(/✔/g,'').replace(/[^\x20-\x7e\xa0-\xff]/g,'?');
+  const ctx=document.createElement('canvas').getContext('2d');
+  const width=(s,z,b)=>{ctx.font=`${b?'bold ':''}100px Helvetica, Arial, sans-serif`;return ctx.measureText(s).width*z/100*1.03};
+  const wrap=(s,max,z,b)=>{const out=[];let line='';
+    for(const word of clean(s).split(' ')){
+      const t=line?line+' '+word:word;
+      if(width(t,z,b)<=max){line=t;continue}
+      if(line)out.push(line);line='';
+      for(const ch of word){if(line&&width(line+ch,z,b)>max){out.push(line);line=''}line+=ch}
+    }
+    out.push(line);return out};
+  let pages=[],ops,y;
+  const newPage=()=>{ops=[];pages.push(ops);y=M};
+  const need=h=>{if(y+h>H-M)newPage()};
+  const text=(s,x,yy,z,b,color='0 0 0')=>ops.push({t:`BT /F${b?2:1} ${z} Tf ${color} rg ${x.toFixed(1)} `,y:yy,e:` Td (${s.replace(/[\\()]/g,'\\$&')}) Tj ET`});
+  const rect=(x,top,w,h,color)=>ops.push({t:`${color} rg ${x.toFixed(1)} `,y:top+h,e:` ${w.toFixed(1)} ${h.toFixed(1)} re f`});
+  const para=(s,{z=base,b=false,center=false,color}={})=>wrap(s,W-2*M,z,b).forEach(l=>{need(z*1.4);y+=z*1.4;text(l,center?(W-width(l,z,b))/2:M,y-z*.35,z,b,color)});
+  const pair=(a,v,z=base,b=true)=>{const right=wrap(v,(W-2*M)*.6,z,b);const left=wrap(a,(W-2*M)*.38,z,b);
+    const n=Math.max(left.length,right.length);need(n*z*1.4);
+    for(let i=0;i<n;i++){y+=z*1.4;if(left[i])text(left[i],M,y-z*.35,z,b);if(right[i])text(right[i],W-M-width(right[i],z,b),y-z*.35,z,b)}};
+  const rule=()=>{need(8);y+=4;rect(M,y,W-2*M,.8,col);y+=4};
+
+  newPage();
+  para(garden(),{z:base*2,b:true,center:true,color:col});
+  if(db.set.gardenInfo)para(db.set.gardenInfo,{center:true});
+  rule();para(d.title,{z:base*1.35,b:true,center:true});
+  d.meta.forEach(([k,v])=>para(k+': '+v));
+  for(const s of d.sections){
+    y+=8;if(s.heading){need(base*5);para(s.heading,{z:base*1.2,b:true,color:col})}
+    if(!s.rows.length){para('No records.');continue}
+    if(thermal){rule();s.rows.forEach(r=>{s.head.forEach((h,i)=>pair(h,r[i],base,false));rule()});continue}
+    const all=[s.head,...s.rows];
+    const want=s.head.map((_,i)=>Math.min(160,Math.max(24,...all.map(r=>width(clean(r[i]),base,true)+8))));
+    const k=(W-2*M)/want.reduce((a,b)=>a+b,0), cw=want.map(x=>x*k);
+    const row=(r,head)=>{const cells=r.map((v,i)=>wrap(v,cw[i]-6,base,head)),h=Math.max(...cells.map(c=>c.length))*base*1.3+6;
+      if(y+h>H-M){newPage();if(!head)row(s.head,true)}
+      if(head)rect(M,y,W-2*M,h,col);
+      let x=M;cells.forEach((c,i)=>{c.forEach((l,j)=>text(l,x+3,y+base*1.3*(j+1),base,head,head?'1 1 1':'0 0 0'));x+=cw[i]});
+      y+=h;if(!head)rect(M,y,W-2*M,.4,'0.75 0.75 0.75')};
+    row(s.head,true);s.rows.forEach(r=>row(r,false));
+  }
+  if(d.totals){y+=8;d.totals.forEach(([k,v])=>pair(k,v,base*1.15))}
+  if(d.sign){need(60);y+=45;if(thermal){para(d.sign[0]+': ____________');y+=18;para(d.sign[1]+': ____________')}else pair(d.sign[0],d.sign[1],base,false)}
+  y+=10;para(`Prepared by ${who()} on ${today()}`,{z:base*.85,center:true});
+
+  const height=thermal?Math.ceil(y+M):H;
+  const obj=['<< /Type /Catalog /Pages 2 0 R >>','',
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>',
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>'];
+  const kids=[];
+  pages.forEach((p,n)=>{
+    if(!thermal){ops=p;const label=`Page ${n+1} of ${pages.length}`;text(label,W-M-width(label,7),H-14,7,false)}
+    const stream=p.map(o=>o.t+(height-o.y).toFixed(1)+o.e).join('\n');
+    const id=obj.length+1;kids.push(id+' 0 R');
+    obj.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${height}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${id+1} 0 R >>`);
+    obj.push(`<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`);
+  });
+  obj[1]=`<< /Type /Pages /Kids [${kids.join(' ')}] /Count ${kids.length} >>`;
+  let out='%PDF-1.4\n';const at=[];
+  obj.forEach((o,i)=>{at.push(out.length);out+=`${i+1} 0 obj\n${o}\nendobj\n`});
+  const x=out.length;
+  out+=`xref\n0 ${obj.length+1}\n0000000000 65535 f \n${at.map(n=>String(n).padStart(10,'0')+' 00000 n \n').join('')}trailer\n<< /Size ${obj.length+1} /Root 1 0 R >>\nstartxref\n${x}\n%%EOF`;
+  return Uint8Array.from(out,c=>c.charCodeAt(0));
+}
+const savePDF=d=>download(d.file+'.pdf',makePDF(d),'application/pdf');
+function printDoc(d){
+  const old=document.title;document.title=d.file;
+  const thermal=!PAPERS[paperKey()].h, wide=!thermal&&d.sections.some(s=>s.head.length>7);
+  $('#pageSize').textContent=thermal?`@page{size:${PAPERS[paperKey()].css} auto;margin:2mm}`:`@page{size:${PAPERS[paperKey()].css}${wide?' landscape':''};margin:10mm}`;
+  $('#printArea').innerHTML=docHTML(d);
+  addEventListener('afterprint',()=>document.title=old,{once:true});
+  print();
+}
+/* key keeps separate documents apart when a page offers more than one */
+const toolbar=(key,doc)=>{docs[key]=doc;return `<div class="row">
+ <label>Paper / printer type<select data-set="paper">${opts(Object.entries(PAPERS).map(([k,p])=>[k,p.label]),paperKey())}</select></label>
+ <label>Print and PDF colour<select data-set="pdfColor">${opts([['leaf','Tea green'],['chai','Chai brown'],['blue','Blue'],['black','Black (saves ink)']],db.set.pdfColor||'leaf')}</select></label>
+ <button data-doc="pdf:${key}">Download PDF</button><button class="alt" data-doc="print:${key}">Print</button></div>`};
+
+function billDoc(item){
+  if(billType==='factory'){
+    const list=between(db.dispatch,billFrom,billTo).filter(d=>d.factory===billPick).sort((a,b)=>a.date.localeCompare(b.date));
+    if(!list.length)return null;
+    return {title:'TEA LEAF BILL',file:fileName('Factory_Bill',billPick,billFrom,'to',billTo),sign:['Factory sign','Owner sign'],
+      meta:[['To',billPick],['Period',billFrom+' to '+billTo]],
+      sections:[{head:['Date','Leaf (kg)','Rate per kg','Amount'],rows:list.map(d=>[d.date,d.kg,money(d.rate),money(d.amount)])}],
+      totals:[['Total leaf',sum(list,d=>d.kg)+' kg'],['BILL TOTAL',money(sum(list,d=>d.amount))]]};
+  }
+  if(!item)return null;
+  const w=worker(item.wid), meta=[['Date',item.date],['Name',w.name+' ('+w.type+')'],...(w.phone?[['Phone',w.phone]]:[])];
+  if(billType==='advance')return {title:'ADVANCE RECEIPT',file:fileName('Advance_Receipt',w.name,item.date,String(item.id).slice(-5)),sign:SIGN,
+    meta:[['Receipt no',billNo('AD',item.id)],...meta,['Reason',item.note||'Advance payment']],sections:[],
+    totals:[['ADVANCE GIVEN',money(item.amount)],['Total advance due today',money(advBalance(w.id))]]};
+  const work=db.work.filter(x=>x.paid===item.id).sort((a,b)=>a.date.localeCompare(b.date));
+  return {title:'WAGE BILL',file:fileName('Wage_Bill',item.no,w.name,item.date),sign:SIGN,
+    meta:[['Bill no',item.no],...meta,['Week',item.from+' to '+item.to]],
+    sections:[{head:['Date','Time',w.type==='Plucker'?'Total leaf (kg)':'Day','Amount'],rows:work.map(x=>[x.date,timesText(x),w.type==='Plucker'?x.kg:x.days,money(x.pay)])}],
+    totals:[['Total wage',money(item.gross)],['Less advance',money(item.advance)],['CASH PAID',money(item.net)],['Advance still due',money(advBalance(item.wid))]]};
+}
+pages.Bill=()=>{
+  let choose='', item=null;
+  if(billType==='factory'){
+    const names=[...new Set(between(db.dispatch,billFrom,billTo).map(d=>d.factory))];
+    if(!names.includes(billPick))billPick=names[0]||'';
+    choose=`<label>From<input type="date" id="billFrom" value="${billFrom}"></label><label>To<input type="date" id="billTo" value="${billTo}"></label>
+      <label>Factory<select id="billPick">${opts(names.map(n=>[esc(n),esc(n)]),esc(billPick))}</select></label>`;
+  }else{
+    const isWage=billType==='wage', list=(isWage?db.payouts:db.advances).slice().reverse();
+    item=list.find(x=>x.id===billPick)||list[0];
+    if(item)billPick=item.id;
+    choose=`<label>Choose record<select id="billPick">${opts(list.map(x=>[x.id,esc(worker(x.wid).name)+' · '+x.date+' · '+money(isWage?x.net:x.amount)]),billPick)}</select></label>`;
+  }
+  const doc=billDoc(item);
+  return `<section><h2>Bills</h2><div class="row">
+   <label>Bill type<select id="billType">${opts([['wage','Labour wage bill'],['advance','Advance receipt'],['factory','Factory tea bill']],billType)}</select></label>${choose}</div></section>
+   ${doc?`<section>${toolbar('bill',doc)}<p class="mute">Print opens every printer set up on this device. Choose the same paper size there.</p></section>${docHTML(doc)}`
+   :'<section><p class="mute">Nothing to bill yet. Pay a week, give an advance or save a factory dispatch first.</p></section>'}`;
+};
+
+function fullDoc(){
+  const n=id=>worker(id).name, s=(heading,head,rows)=>({heading,head,rows});
+  return {title:'COMPLETE GARDEN RECORD',file:fileName('All_Records',today()),meta:[['Prepared by',who()],['Date',today()]],sections:[
+    s('Labour details',['Name','Work','Daily wage','Phone','Address','Status','Advance due'],db.workers.map(w=>[w.name,w.type,w.type==='Plucker'?'By kg':money(w.wage),w.phone||'-',w.address||'-',w.active===false?'Left':'Working',money(advBalance(w.id))])),
+    s('Attendance and leaf weight',['Date','Name','Time','Kg','Days','Wage','Status'],[...db.work].sort((a,b)=>a.date.localeCompare(b.date)).map(x=>[x.date,n(x.wid),timesText(x),x.kg,x.days,money(x.pay),x.paid?'Paid':'Unpaid'])),
+    s('Wage payments',['Bill no','Date','Name','Week','Wage','Advance cut','Paid'],db.payouts.map(p=>[p.no,p.date,n(p.wid),p.from+' to '+p.to,money(p.gross),money(p.advance),money(p.net)])),
+    s('Advances',['Date','Name','Amount','Reason'],db.advances.map(a=>[a.date,n(a.wid),money(a.amount),a.note||'-'])),
+    s('Tea sent to factory',['Date','Factory','Kg','Rate','Value'],db.dispatch.map(x=>[x.date,x.factory,x.kg,money(x.rate),money(x.amount)])),
+    s('Payments received',['Date','Amount','Note'],db.receipts.map(x=>[x.date,money(x.amount),x.note||'-'])),
+    s('Medicine stock',['Medicine','Quantity','Unit'],db.meds.map(m=>[m.name,m.qty,m.unit])),
+    s('Medicine history',['Date','Medicine','Action','Quantity','Unit'],db.medLog.map(l=>[l.date,l.name,l.action==='in'?'Added':'Used',l.qty,l.unit]))]};
+}
+function reportDoc(){
+  const from=addDays(repDate,-6), days=[...Array(7)].map((_,i)=>addDays(from,i));
+  const d=summary(repDate,repDate), w=summary(from,repDate), a=summary('0000','9999');
+  return {title:'DAILY AND WEEKLY REPORT',file:fileName('Manager_Report',repDate),sign:SIGN,meta:[['Report date',repDate],['Week',from+' to '+repDate]],
+    sections:[{heading:'Daily report',head:repHead,rows:[repRow(d)]},{heading:'Weekly report',head:['Date',...repHead],rows:[...days.map(x=>[x,...repRow(summary(x,x))]),['Total',...repRow(w)]]}],
+    totals:[['All-time payment received',money(a.got)],['All-time total to labour',money(a.out)],['Balance',money(a.got-a.out)]]};
+}
+
+const listDoc=()=>({title:'MANAGER FILE - LABOUR LIST',file:fileName('Manager_File',today()),meta:[['Date',today()]],
+  sections:[{head:['No','Labour name','Work type','Time 1','Kg 1','Time 2','Kg 2','Total','Sign'],rows:db.workers.filter(w=>w.active!==false).map((w,i)=>[i+1,w.name,w.type,'','','','','',''])}]});
+pages['All Records']=()=>{
+  const doc=fullDoc();
+  return `<section><h2>All records</h2>${toolbar('all',doc)}<p class="mute">The PDF is for reading and printing. To restore data, use the backup file.</p>
+  <p><button class="alt" id="backup">Download backup</button></p></section>${docHTML(doc)}`;
+};
+
+pages['Medicine Stock']=()=>`<section><h2>Add or use medicine</h2><form id="fMed">
+ ${field('Medicine name','name','text','required list="medNames"')}<datalist id="medNames">${db.meds.map(m=>`<option value="${esc(m.name)}">`).join('')}</datalist>
+ ${field('Quantity','qty','number','required')}
+ <label>Unit<select name="unit"><option>litre</option><option>kg</option><option>ml</option><option>gram</option><option>bottle</option><option>packet</option></select></label>
+ <label>Action<select name="action"><option value="in">Add to stock</option><option value="out">Use from stock</option></select></label>
+ ${dateField()}<button>Save</button></form></section>
+ <section><h2>Current stock</h2>${table(['Medicine','Quantity','Status'],db.meds.map(m=>[esc(m.name),m.qty+' '+esc(m.unit),m.qty<=db.set.low?'<span class="warn">Low</span>':'OK']))}</section>
+ <section><h2>Stock history</h2>${table(['Date','Medicine','Added / used'],db.medLog.slice().reverse().map(l=>[l.date,esc(l.name),(l.action==='in'?'+':'−')+l.qty+' '+esc(l.unit)]))}</section>`;
+
+pages.Settings=()=>`<section><h2>Use on all devices</h2>${syncBox()}</section><section><h2>Garden name on bills</h2><form id="fGarden">
+ ${field('Garden name','garden','text',`value="${esc(db.set.garden||'')}" required`)}
+ ${field('Address / phone','gardenInfo','text',`value="${esc(db.set.gardenInfo||'')}"`)}
+ <button>Save name</button></form></section>
+ <section><h2>Pay rates</h2><form id="fSet">
+ ${field('Base kg','base','number',`value="${db.set.base}" required`)}
+ ${field('Pay for base kg ₹','basePay','number',`value="${db.set.basePay}" required`)}
+ ${field('Each extra kg ₹','extra','number',`value="${db.set.extra}" required`)}
+ ${field('Low stock warning at','low','number',`value="${db.set.low}" required`)}
+ <button>Save rates</button></form>
+ <p class="mute">Below the base weight, each kg is paid at base pay ÷ base kg (₹200 ÷ 20 = ₹10). New rates apply to entries saved from now on.</p></section>
+ <section><h2>Login PINs</h2><form id="fPin">
+ ${field('Owner PIN','ownerPin','password','inputmode="numeric" required')}
+ ${field('Manager PIN','managerPin','password','inputmode="numeric" required')}
+ <button>Save PINs</button></form>
+ <p class="mute">${db.set.ownerPin?'PINs are on.':'No PINs set yet, so anyone can open everything.'} The owner PIN opens all pages. The manager PIN opens only attendance entry. Write down the owner PIN.</p></section>
+ <section><h2>Manager phone</h2>
+ <p class="mute">1. Download the manager file and send it to your manager. It has names and work type only, no wages or money.<br>
+ 2. On the manager's phone, open this website and load that file here. The phone then shows attendance entry only.<br>
+ 3. When the manager sends the entries file back, load it on your phone.</p>
+ ${toolbar('list',listDoc())}<p class="mute">The PDF above is a paper labour list. The file below is what the manager's phone loads.</p>
+ <div class="row"><button id="makeSetup">Download manager file</button>
+ <label>Load manager file (on manager's phone)<input type="file" id="setup" accept=".json"></label>
+ <label>Load entries from manager (on your phone)<input type="file" id="entries" accept=".json"></label></div></section>
+ <section><h2>Backup</h2><p class="mute">Download a backup every week.<br>Last backup: ${db.lastBackup||'never'}</p>
+ <p class="mute">The backup opens as a coloured, headed record and can also be restored here.</p>
+ <div class="row"><label>Backup colour<select data-set="pdfColor">${opts([['leaf','Tea green'],['chai','Chai brown'],['blue','Blue'],['black','Black']],db.set.pdfColor||'leaf')}</select></label><button id="backup">Download backup</button><label>Restore from backup<input type="file" id="restore" accept=".html,.json"></label></div></section>`;
+
+/* ---------- online sync (all devices share one copy) ---------- */
+const COLLS=['workers','work','advances','payouts','dispatch','receipts','medLog','meds','removed'];
+const SHARED=['base','basePay','extra','low','garden','gardenInfo','ownerPin','managerPin','estateSet'];
+const keyOf=(c,x)=>c==='work'||c==='removed'?x.wid+'|'+x.date:c==='meds'?x.name.toLowerCase():x.id;
+const stable=v=>Array.isArray(v)?'['+v.map(stable).join()+']':v&&typeof v==='object'?'{'+Object.keys(v).filter(k=>v[k]!==undefined).sort().map(k=>JSON.stringify(k)+':'+stable(v[k])).join()+'}':JSON.stringify(v??null);
+const mark=v=>{let h=2166136261;const s=stable(v);for(let i=0;i<s.length;i++)h=Math.imul(h^s.charCodeAt(i),16777619);return h>>>0};
+function fixIds(d){const seen={};(d.medLog||[]).forEach(l=>{if(!l.id){const k=[l.date,l.name,l.action,l.qty].join('|');seen[k]=(seen[k]||0)+1;l.id=k+'|'+seen[k]}})}
+const shared=d=>{fixIds(d);const o={billNo:d.billNo||0,set:{}};COLLS.forEach(c=>o[c]=d[c]||[]);SHARED.forEach(k=>{if(d.set[k]!==undefined)o.set[k]=d.set[k]});return JSON.parse(JSON.stringify(o))};
+const EMPTY={t:'',kg:0};
+/* A short fingerprint of what both sides had at the last sync */
+function baseOf(d){
+  const b={set:{},slots:{},qty:{}};
+  COLLS.forEach(c=>{b[c]={};d[c].forEach(x=>b[c][keyOf(c,x)]=mark(x))});
+  d.work.forEach(x=>b.slots[keyOf('work',x)]=[0,1].map(n=>mark((x.s||[])[n]||EMPTY)));
+  d.meds.forEach(m=>b.qty[keyOf('meds',m)]=m.qty);
+  SHARED.forEach(k=>b.set[k]=mark(d.set[k]));
+  return b;
+}
+/* base = null means this device is joining: the online copy wins any clash */
+function merge(base,mine,theirs){
+  const out={billNo:Math.max(mine.billNo,theirs.billNo||0),set:{}};
+  for(const c of COLLS){
+    const a=new Map(mine[c].map(x=>[keyOf(c,x),x])), b=new Map((theirs[c]||[]).map(x=>[keyOf(c,x),x])), old=base?base[c]:{};
+    out[c]=[];
+    for(const k of new Set([...b.keys(),...a.keys()])){
+      const x=a.get(k), y=b.get(k), was=old[k]; let pick;
+      if(x&&y){
+        if(mark(x)===mark(y))pick=x;
+        else if(!base)pick=y;
+        else if(mark(x)===was)pick=y;
+        else if(mark(y)===was)pick=x;
+        else if(c==='work'){
+          if(x.paid||y.paid)pick=x.paid?x:y;
+          else{
+            const slots=[0,1].map(n=>{const m=(x.s||[])[n]||EMPTY;return mark(m)===(base.slots[k]?base.slots[k][n]:mark(EMPTY))?(y.s||[])[n]||EMPTY:m});
+            const w=mine.workers.find(w=>w.id===x.wid)||{}, plucker=w.type==='Plucker', kg=plucker?sum(slots,s=>s.kg):0;
+            pick={...x,s:slots,kg,pay:plucker?pluckPay(kg):x.pay};
+          }
+        }else pick=x;
+        if(c==='meds')pick={...pick,qty:base?r2(y.qty+x.qty-(base.qty[k]||0)):y.qty};
+      }else{
+        const one=x||y;
+        if(was!==undefined&&mark(one)===was)continue; /* deleted on the other side */
+        pick=one;
+      }
+      out[c].push(pick);
+    }
+  }
+  for(const k of SHARED){
+    const x=mine.set[k], y=(theirs.set||{})[k];
+    const v=y===undefined?x:!base||mark(x)===base.set[k]?y:x;
+    if(v!==undefined)out.set[k]=v;
+  }
+  const used=new Set();out.payouts.forEach(p=>{if(used.has(p.no))p.no=++out.billNo;used.add(p.no)});
+  return out;
+}
+function adopt(d){const set=Object.assign(db.set,d.set);COLLS.forEach(c=>db[c]=d[c]);db.billNo=d.billNo;db.set=set}
+async function call(cfg,body){
+  const r=await fetch(cfg.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({key:cfg.key,...body})});
+  const j=await r.json();if(j.error)throw new Error(j.error);return j;
+}
+let syncing=false, again=false, syncTimer, syncNote='', typing=false;
+function showSync(){$('#sync').textContent=db.sync?syncNote||'Online records: connecting…':'This device only'}
+function queueSync(){if(db.sync){clearTimeout(syncTimer);syncTimer=setTimeout(syncNow,1500)}}
+async function syncNow(cfg=db.sync){
+  if(!cfg)return false;
+  if(syncing){again=true;return false}
+  syncing=true;let ok=false;
+  try{
+    for(let tries=0;tries<4&&!ok;tries++){
+      const remote=await call(cfg,{op:'get'});
+      const before=shared(db), joining=!cfg.base;
+      const merged=remote.data?merge(cfg.base||null,before,remote.data):before;
+      let ver=remote.ver;
+      if(!remote.data||stable(merged)!==stable(remote.data)){
+        const put=await call(cfg,{op:'put',ver,data:merged});
+        if(put.conflict)continue;
+        ver=put.ver;
+      }
+      /* keep anything typed while we were talking to the server */
+      const final=merge(baseOf(before),shared(db),merged);
+      const changed=stable(final)!==stable(shared(db));
+      adopt(final);
+      cfg.base=baseOf(merged);cfg.ver=ver;db.sync=cfg;
+      if(joining&&db.set.manager){delete db.set.manager;role=null}
+      persist();ok=true;
+      syncNote='Online records: saved '+nowTime();
+      if(changed&&!typing)render();
+      if(stable(final)!==stable(merged))again=true;
+    }
+    if(!ok)syncNote='Online records: busy, will try again';
+  }catch(e){syncNote='Not synced: '+(e instanceof TypeError||e instanceof SyntaxError?'no connection to the online store':e.message)}
+  syncing=false;showSync();
+  if(again){again=false;queueSync()}
+  return ok;
+}
+const syncBox=()=>db.sync
+ ?`<p class="mute">Connected. Changes save here first, then go to your other devices.</p><div class="row"><button type="button" id="syncNow">Sync now</button><button type="button" class="alt" id="disconnect">Disconnect this device</button></div>`
+ :`<form id="fConnect">${field('Web app link from Google','url','url','required placeholder="https://script.google.com/macros/s/…/exec"')}${field('Secret key','key','password','required')}<button>Connect</button></form>`;
+setInterval(()=>{if(!document.hidden)syncNow()},30000);
+addEventListener('online',()=>syncNow());
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)syncNow()});
+
+/* ---------- render and events ---------- */
+function render(){
+  typing=false;showSync();
+  document.documentElement.dataset.theme=db.set.theme; $('#theme').value=db.set.theme;
+  $('#lock').hidden=!db.set.ownerPin||!role;
+  $('h1').textContent='🍃 '+(db.set.garden||'Tea Garden');document.title=db.set.garden||'Tea Garden';
+  if(!role){
+    $('#nav').innerHTML='';
+    const pin=(label,name)=>field(label,name,'password','inputmode="numeric" pattern="[0-9]{4,8}" title="4 to 8 digits" required');
+    $('#app').innerHTML=`<section class="login"><div class="logo">🍃</div><h2>${esc(db.set.garden||'Tea Garden Register')}</h2>`+
+    (db.set.ownerPin
+     ?`<form id="fLogin"><div class="who"><label><input type="radio" name="who" value="owner" checked> Owner</label><label><input type="radio" name="who" value="manager"> Manager</label></div>
+       ${pin('PIN','pin')}<button>Log in</button></form>`
+     :`<p class="mute">First time here. Choose two PINs of 4 to 8 digits and write them down.</p><form id="fFirst">
+       ${field('Garden name','garden','text',`value="${esc(db.set.garden)}" required`)}${pin('Owner PIN','ownerPin')}${pin('Manager PIN','managerPin')}<button>Create login</button></form>
+       <p class="mute">Already set up on another device? Connect to it here.</p>${syncBox()}
+       <p><label>Already have a backup? Restore it<input type="file" id="restore" accept=".html,.json"></label></p>
+       <p><label>Manager phone? Load the manager file<input type="file" id="setup" accept=".json"></label></p>`)+'</section>';
+    return;
+  }
+  if(role==='manager')page='Attendance';
+  $('#nav').innerHTML=(role==='manager'?['Attendance']:Object.keys(pages)).map(p=>`<button class="${p===page?'on':''}" data-page="${p}">${p}</button>`).join('');
+  $('#app').innerHTML=(storageOK?'':'<p class="warn">This browser is not saving data. Open the file in Chrome.</p>')+pages[page]();
+}
+/* Backup: a headed, coloured page to read, with the data inside it for restoring */
+function backupFile(){
+  const css=[...document.querySelector('style').sheet.cssRules].map(r=>r.cssText).filter(t=>/^(\.doc|\.dhead|\.total|\.sign|\.slip|\.foot)/.test(t)).join('');
+  const d={...fullDoc(),title:'GARDEN BACKUP - '+today()+' '+nowTime(),sign:null}, keep=paper=>{const p=db.set.paper;db.set.paper='a4';const h=docHTML(d);db.set.paper=p;return h};
+  const color=COLORS[db.set.pdfColor]||COLORS.leaf;
+  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(d.file)}</title>
+<style>body{margin:0;padding:12px;background:#eef2ec;color:#111;font:14px system-ui,sans-serif}${css}
+.doc{max-width:900px;margin:auto;border-top:10px solid ${color}}.scroll{overflow-x:auto}table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:6px;border-bottom:1px solid #ccc}
+@media print{body{background:#fff;padding:0}th,td{font-size:11px}}</style></head><body>
+${keep()}
+<script type="application/json" id="backup-data">${JSON.stringify({...db,sync:undefined}).replace(/</g,'\\u003c')}<\/script></body></html>`;
+}
+function readBackup(text){
+  const m=text.match(/<script type="application\/json" id="backup-data">([\s\S]*?)<\/script>/);
+  return JSON.parse(m?m[1]:text);
+}
+function download(name,text,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
+
+document.addEventListener('submit',ev=>{
+  ev.preventDefault();
+  const f=ev.target, v=Object.fromEntries(new FormData(f)), id=uid();
+  const positive=n=>{if(+n>0)return true;alert('Enter a number greater than 0.');return false};
+  if(f.id==='fConnect'){
+    const url=v.url.trim();
+    if(!url.startsWith('https://script.google.com/')){alert('Paste the web app link that starts with https://script.google.com/');return}
+    syncNow({url,key:v.key.trim()}).then(ok=>{if(ok){render();alert('Connected.')}else alert(syncNote||'Could not connect.')});return;
+  }
+  if(f.id==='fLogin'){
+    if(v.pin!==db.set[v.who+'Pin']){alert('Wrong PIN.');return}
+    signIn(v.who);return;
+  }
+  if(f.id==='fFirst'){
+    if(v.ownerPin===v.managerPin){alert('The two PINs must be different.');return}
+    Object.assign(db.set,{garden:v.garden.trim(),ownerPin:v.ownerPin,managerPin:v.managerPin});save();signIn('owner');return;
+  }
+  if(f.id==='fGarden'){db.set.garden=v.garden.trim();db.set.gardenInfo=v.gardenInfo.trim();alert('Saved.')}
+  else if(f.id==='fPin'){
+    if(!/^\d{4,8}$/.test(v.ownerPin)||!/^\d{4,8}$/.test(v.managerPin)){alert('Use 4 to 8 digits for each PIN.');return}
+    if(v.ownerPin===v.managerPin){alert('The two PINs must be different.');return}
+    db.set.ownerPin=v.ownerPin;db.set.managerPin=v.managerPin;alert('PINs saved.');
+  }else if(f.id==='fWorker'){
+    if(!v.name.trim())return;
+    if(v.type!=='Plucker'&&!positive(v.wage))return;
+    db.workers.push({...v,id,name:v.name.trim(),wage:+v.wage||0,active:true});
+  }else if(f.id==='fAdvance'){
+    if(!v.wid){alert('Add labour first.');return}
+    if(!positive(v.amount))return;
+    db.advances.push({...v,id,amount:+v.amount});
+  }else if(f.id==='fDispatch'){
+    if(!positive(v.kg))return;
+    db.dispatch.push({...v,id,kg:+v.kg,rate:+v.rate||0,amount:r2(v.kg*(v.rate||0))});
+  }else if(f.id==='fReceipt'){
+    if(!positive(v.amount))return;
+    db.receipts.push({...v,id,amount:+v.amount});
+  }else if(f.id==='fMed'){
+    const name=v.name.trim(), qty=+v.qty;
+    if(!name||!positive(qty))return;
+    let m=db.meds.find(x=>x.name.toLowerCase()===name.toLowerCase());
+    if(m&&m.unit!==v.unit){alert(`${m.name} is kept in ${m.unit}. Choose that unit.`);return}
+    if(v.action==='out'&&(!m||m.qty<qty)){alert('Not enough stock.');return}
+    if(!m){m={name,unit:v.unit,qty:0};db.meds.push(m)}
+    m.qty=r2(m.qty+(v.action==='in'?qty:-qty));
+    db.medLog.push({id,date:v.date,name:m.name,unit:m.unit,qty,action:v.action});
+  }else if(f.id==='fSet'){
+    if(!positive(v.base)||!positive(v.basePay))return;
+    for(const k of ['base','basePay','extra','low'])db.set[k]=+v[k];
+    alert('Rates saved.');
+  }
+  save();render();
+});
+
+document.addEventListener('click',ev=>{
+  const b=ev.target.closest('button'); if(!b)return;
+  const d=b.dataset;
+  if(b.id==='syncNow'){syncNow();return}
+  if(b.id==='disconnect'){if(confirm('Stop syncing this device? Records stay on it.')){delete db.sync;syncNote='';persist();render()}return}
+  if(b.id==='lock'){role=null;try{sessionStorage.removeItem(KEY)}catch(e){}render()}
+  else if(d.doc){const [how,key]=d.doc.split(':');(how==='pdf'?savePDF:printDoc)(docs[key])}
+  else if(d.page){page=d.page;render()}
+  else if(d.toggle){const w=worker(d.toggle);w.active=w.active===false;save();render()}
+  else if(d.del){const [list,id]=d.del.split(':');
+    if(!confirm('Delete this record?'))return;
+    if(list==='advances'){const a=db.advances.find(x=>x.id===id);
+      if(advBalance(a.wid)<a.amount){alert('Part of this advance is already cut from wages. Undo that payment first.');return}}
+    db[list]=db[list].filter(x=>x.id!==id);save();render()}
+  else if(d.pay){
+    const end=addDays(weekStart,6), mine=between(db.work.filter(x=>x.wid===d.pay&&!x.paid),weekStart,end);
+    const gross=sum(mine,x=>x.pay), advance=+$('#adv-'+d.pay).value||0;
+    if(advance<0||advance>gross||advance>advBalance(d.pay)){alert('Advance cut cannot be more than the wage or the advance due.');return}
+    const net=r2(gross-advance);
+    if(!confirm(`Pay ${money(net)} to ${worker(d.pay).name}?`))return;
+    const id=uid(); mine.forEach(x=>x.paid=id);
+    db.billNo=(db.billNo||0)+1;db.payouts.push({id,no:db.billNo,wid:d.pay,date:today(),from:weekStart,to:end,gross,advance,net});save();render()}
+  else if(d.undo){
+    if(!confirm('Undo this payment?'))return;
+    db.work.forEach(x=>{if(x.paid===d.undo)delete x.paid});
+    db.payouts=db.payouts.filter(p=>p.id!==d.undo);save();render()}
+  else if(b.id==='saveDay'){
+    for(const w of db.workers.filter(w=>w.active!==false)){
+      const q=sel=>document.querySelector(`[data-w="${w.id}"]${sel}`), first=q('[data-t="0"]');
+      if(!first||first.disabled)continue;
+      const wid=w.id, plucker=w.type==='Plucker';
+      const boxes=[...document.querySelectorAll(`[data-w="${wid}"]`)];
+      if(!boxes.some(el=>el.dataset.dirty))continue;
+      const old=db.work.find(x=>x.wid===wid&&x.date===entryDate);
+      if(old&&old.paid)continue;
+      const saved=old?(old.s||[{t:'',kg:old.kg}]):[];
+      const slots=[0,1].map(n=>{
+        const t=q(`[data-t="${n}"]`), k=plucker?q(`[data-kg="${n}"]`):null;
+        return t.dataset.dirty||(k&&k.dataset.dirty)?{t:t.value,kg:k?+k.value||0:0}:saved[n]||{t:'',kg:0};
+      });
+      const att=q('[data-att]');
+      const kg=sum(slots,x=>x.kg), days=plucker?1:att.dataset.dirty?+att.value||0:old?old.days:+att.value||0;
+      const present=plucker?kg>0:days>0;
+      const had=db.work.some(x=>x.wid===wid&&x.date===entryDate);
+      db.removed=db.removed.filter(x=>!(x.wid===wid&&x.date===entryDate));
+      if(had&&!present)db.removed.push({wid,date:entryDate});
+      db.work=db.work.filter(x=>!(x.wid===wid&&x.date===entryDate));
+      if(present) db.work.push({wid,date:entryDate,kg,days,s:slots,pay:plucker?pluckPay(kg):r2(days*(w.wage||0))});
+    }
+    save();render();$('#msg').textContent='Saved.';
+  }
+  else if(b.id==='csv'){
+    const from=addDays(repDate,-6), rows=[['Date',...repHead]];
+    for(let i=0;i<7;i++){const x=addDays(from,i),s=summary(x,x);rows.push([x,s.kg,s.sent,s.present,s.wage,s.adv,s.paid,s.out,s.got])}
+    const q=c=>'"'+String(c).replace(/"/g,'""')+'"';
+    download(fileName('Weekly_Report',repDate)+'.csv','\ufeff'+[[garden()+' - Weekly Report'],...rows].map(r=>r.map(q).join(',')).join('\n'),'text/csv')}
+  else if(b.id==='makeSetup')download(fileName('Manager_File',today())+'.json',JSON.stringify({kind:'setup',garden:db.set.garden,workers:db.workers.filter(w=>w.active!==false).map(w=>({id:w.id,name:w.name,type:w.type}))}),'application/json');
+  else if(b.id==='sendEntries')download(fileName('Attendance_Entries',today())+'.json',JSON.stringify({kind:'entries',work:db.work.map(x=>({wid:x.wid,date:x.date,kg:x.kg,days:x.days,s:x.s})),removed:db.removed}),'application/json');
+  else if(b.id==='backup'){db.lastBackup=today();save();download(fileName('Backup',today())+'.html',backupFile(),'text/html');render()}
+});
+
+document.addEventListener('input',ev=>{
+  const el=ev.target; if(el.closest('#app')){typing=true;el.dataset.dirty=1}
+  const wid=el.dataset.w; if(!wid)return;
+  const q=sel=>document.querySelector(`[data-w="${wid}"]${sel}`), w=worker(wid), n=el.dataset.kg;
+  if(n!==undefined){const t=q(`[data-t="${n}"]`); if(!t.value&&+el.value>0&&entryDate===today()){t.value=nowTime();t.dataset.dirty=1}}
+  let pay;
+  if(w.type==='Plucker'){const kg=r2((+q('[data-kg="0"]').value||0)+(+q('[data-kg="1"]').value||0));$('#tot-'+wid).textContent=kg+' kg';pay=pluckPay(kg)}
+  else{const d=q('[data-att]'); if(el.dataset.t!==undefined&&el.value&&!d.value){d.value='1';d.dataset.dirty=1} pay=(+d.value||0)*(w.wage||0)}
+  const out=$('#pay-'+wid); if(out)out.textContent=money(pay);
+});
+
+document.addEventListener('change',ev=>{
+  const t=ev.target;
+  if(t.id==='theme'){db.set.theme=t.value;save();render()}
+  else if(t.id==='entryDate'&&t.value){entryDate=t.value;render()}
+  else if(t.id==='weekStart'&&t.value){weekStart=t.value;render()}
+  else if(t.id==='repDate'&&t.value){repDate=t.value;render()}
+  else if(t.id==='billType'){billType=t.value;billPick='';render()}
+  else if(t.id==='billPick'){billPick=t.value;render()}
+  else if(t.id==='billFrom'&&t.value){billFrom=t.value;render()}
+  else if(t.id==='billTo'&&t.value){billTo=t.value;render()}
+  else if(t.dataset.set){db.set[t.dataset.set]=t.value;save();render()}
+  else if(t.id==='setup'&&t.files[0]){
+    t.files[0].text().then(s=>{
+      const f=JSON.parse(s);
+      if(f.kind!=='setup'||!Array.isArray(f.workers))throw 0;
+      if(!db.set.manager){
+        if(db.work.length||db.advances.length||db.payouts.length){alert('This phone already has owner records, so it was not changed.');return}
+        if(!confirm('Make this a manager phone? It will show attendance entry only.'))return;
+      }
+      db.set.manager=true; db.set.garden=String(f.garden||db.set.garden||''); role='manager'; db.workers=f.workers.map(w=>({...w,wage:0,active:true}));
+      save();render();
+    }).catch(()=>alert('This is not a manager file.'));
+  }
+  else if(t.id==='entries'&&t.files[0]){
+    t.files[0].text().then(s=>{
+      const f=JSON.parse(s);
+      if(f.kind!=='entries'||!Array.isArray(f.work)||!Array.isArray(f.removed))throw 0;
+      let added=0,removed=0,skipped=0;
+      const apply=(x,isRemove)=>{
+        const w=db.workers.find(w=>w.id===x.wid);
+        if(!w||!/^\d{4}-\d{2}-\d{2}$/.test(x.date)){skipped++;return}
+        const same=e=>e.wid===x.wid&&e.date===x.date, old=db.work.find(same);
+        if(old&&old.paid){skipped++;return}
+        if(isRemove){if(old){db.work=db.work.filter(e=>!same(e));removed++}return}
+        const plucker=w.type==='Plucker', val=+(plucker?x.kg:x.days);
+        if(!(val>0)){skipped++;return}
+        db.work=db.work.filter(e=>!same(e));
+        db.work.push({wid:w.id,date:x.date,s:(Array.isArray(x.s)?x.s:[]).slice(0,2).map(y=>({t:isTime(y.t)?y.t:'',kg:plucker?+y.kg||0:0})),kg:plucker?val:0,days:plucker?1:val,pay:plucker?pluckPay(val):r2(val*w.wage)});added++;
+      };
+      f.removed.forEach(x=>apply(x,true)); f.work.forEach(x=>apply(x,false));
+      save();render();alert(`Loaded ${added} entries, removed ${removed}, skipped ${skipped} (already paid or unknown labour).`);
+    }).catch(()=>alert('This is not an entries file.'));
+    t.value='';
+  }
+  else if(t.id==='restore'&&t.files[0]){
+    t.files[0].text().then(s=>{
+      const data=readBackup(s);
+      if(!Array.isArray(data.workers)||!Array.isArray(data.work))throw 0;
+      if(!confirm(db.sync?'Replace all records with this backup, on ALL connected devices?':'Replace all current records with this backup?'))return;
+      const link=db.sync;db=Object.assign(blank(),data);db.sync=link;numberBills();role=null;save();render();
+    }).catch(()=>alert('This is not a valid backup file.'));
+  }
+});
+function signIn(who){role=who;page=who==='owner'?'Dashboard':'Attendance';entryDate=today();try{sessionStorage.setItem(KEY,who)}catch(e){}render()}
+window.addEventListener('storage',e=>{if(e.key===KEY&&e.newValue){db=Object.assign(blank(),JSON.parse(e.newValue));render()}});
+(async()=>{
+  const copy=await idbGet();
+  if(copy){const c=JSON.parse(copy);if((c.rev||0)>(db.rev||0))db=Object.assign(blank(),c)}
+  numberBills();
+  /* put the estate name and address on records saved before they were built in (done once) */
+  if(!db.set.estateSet){Object.assign(db.set,{garden:'Ramchandra Tea Estate',gardenInfo:'Barikoffice, Dwarbond, Cachar, Assam 788113',estateSet:true});save()}
+  try{navigator.storage.persist()}catch(e){}
+  if(db.set.manager)role='manager';
+  else try{const who=sessionStorage.getItem(KEY);if(who&&db.set.ownerPin)role=who}catch(e){}
+  render();
+  syncNow();
+})();
+</script>
+</body>
+</html>
